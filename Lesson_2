@@ -1,0 +1,305 @@
+import numpy as np
+from math import sqrt,sin
+
+def Matrix_1_create(Num_Branch, Num_Node): # Можно заменить одной строкой готовой функцией из NumPy или использовать библиотеку для работы с графами
+    M=[]
+    for i in range (Num_Node):
+        M.append([0])
+    for i in range (Num_Node):
+        for j in range (Num_Branch-1):
+            M[i].append(0)
+    return M
+A=Matrix_1_create(int(input('Enter the number of elements: ')),int(input('Enter the number of nodes: '))-1) # Лучше убрать
+B=Matrix_1_create(len(A[0]),len(A[0])-(len(A)+1-1)) # Лучше убрать
+def Matrix_1_write(M, current_branch, node_1, node_2): # Можно заменить 1 строкой через библиотеку для графов
+    """    print('Enter the values of the a for the current_branch ({}), node_1 ({}) and node_2 ({}): '.format(current_branch, node_1, node_2))
+    for j in range(len(M)):
+        M[current_branch][j]=int(input('Enter the M[{}][{}]: '.format(current_branch+1, j+1)))"""
+    for i in range(len(M)):
+        if i==node_1-1:
+            M[i][current_branch]=1
+        if i==node_2-1:
+            M[i][current_branch]=-1
+
+def Vector_create (Num_Branch): # До строки через NumPy
+    V=[]
+    for i in range (Num_Branch):
+        V.append(0)
+    return V
+Vector=Vector_create (len(A[0]))
+def Vector_write (Vector, current_branch, value): # До строки через NumPy
+    Vector[current_branch]=value
+
+def Matrix_Z_create (Num_Branch): # До строки через NumPy
+    M_2 = []
+    for i in range(Num_Branch):
+        M_2.append([0])
+    for i in range(Num_Branch):
+        for j in range(Num_Branch - 1):
+            M_2[i].append(0)
+    return M_2
+Z=Matrix_Z_create (len(A[0]))
+
+def Matrix_Z_write(M_2, branch_2, Resistance): # В предыдущую строку
+    M_2[branch_2][branch_2] = Resistance
+
+def Enter_Matrix(M): # Можно заменить автоматическим расчетом с помощью библиотеки для графов
+    for i in range (len(M)):
+        for j in range (len(M[0])):
+            M[i][j]=int(input('Enter the B[{}][{}]: '.format(i+1, j+1)))
+    return M
+
+def M_Print (Matrix): # Убрать можно
+    for i in range (len(Matrix)):
+        for j in range (len(Matrix[0])):
+            print('{:4}'.format(Matrix[i][j]), end=" ")
+        print('')
+
+class Conductor: # Можно обозначить особым образом узел земли, чтобы не было конфликтов разных номинальных напряжений
+    # и чтобы при отключении части цепи не возникало ошибок при автоматическом заполнении матрицы B. Можно не отбрасывать часть цепи, чтобы подключить снова позже
+    branch=0
+    def __init__(self, name: str, node_1, node_2):
+        self.name = name
+        self.node_1 = node_1
+        self.node_2 = node_2
+
+class Source(Conductor):
+    def __init__(self, name, node_1, node_2, resistance, voltage):
+        super().__init__(name, node_1, node_2)
+        self.resistance = resistance
+        self.voltage = voltage
+
+        Matrix_1_write(A, Conductor.branch, self.node_1, self.node_2)
+        Matrix_Z_write(Z, Conductor.branch, self.resistance)
+        Vector_write(Vector, Conductor.branch, self.voltage)
+        Conductor.branch += 1
+
+class Transformer(Conductor):
+    def __init__(self, name, node_1, node_2, high_voltage, low_voltage, resistance_to_HS):
+        # Можно добавить функцию для определения связанных ветвей в пределах одного номинального напряжения и для задания
+        # области одного номинального напряжения.
+        super().__init__(name, node_1, node_2)
+        self.high_voltage = high_voltage
+        self.low_voltage = low_voltage
+        self.resistance_to_HS = resistance_to_HS
+
+        Matrix_1_write(A, Conductor.branch, self.node_1, self.node_2)
+        Matrix_Z_write(Z, Conductor.branch, self.resistance_to_HS)
+        Conductor.branch += 1
+class Load(Conductor): # Можно добавить расчет сопротивления через напряжение и потребляеммую мощность
+    def __init__(self, name, node_1, node_2, resistance_to_HS):
+        super().__init__(name, node_1, node_2)
+        self.resistance_to_HS = resistance_to_HS
+
+        Matrix_1_write(A, Conductor.branch, self.node_1, self.node_2)
+        Matrix_Z_write(Z, Conductor.branch, self.resistance_to_HS)
+        Conductor.branch += 1
+class Wire(Conductor): # Можно добавить потомка сдвоенную ЛЭП с взаимной индуктивностью и тремя режимами
+    def __init__(self, name:str, resistance_0: float, lenght: float, node_1, node_2):
+        super().__init__(name, node_1, node_2)
+        self.resistance_0 = resistance_0
+        self.lenght = lenght
+        self.resistance = resistance_0 * lenght
+
+        Matrix_1_write(A, Conductor.branch, self.node_1, self.node_2)
+        Matrix_Z_write(Z, Conductor.branch, self.resistance)
+        Conductor.branch += 1
+
+class Fault(Conductor):
+    def __init__(self, name, node_1, node_2):
+        super().__init__(name, node_1, node_2)
+    def F_Current(self, M_a,M_b,M_z,V_e):
+        V_a=np.zeros((len(M_a),1))
+        Matrix_1_write(V_a, 0, self.node_1, self.node_2)
+        M_A=np.hstack([M_a,V_a])
+        print("New matrix of a:","\n", M_A)
+
+        V_b=np.zeros((len(M_b),1))
+        for i in range (len(M_b)):
+            V_b[i][0]=int(input('Enter the B[{}][{}]: '.format(i+1, len(M_b[0])+1)))
+        M_B = np.hstack([M_b, V_b])
+        print("Unfinished new matrix of b:","\n", M_B)
+        HV_b=np.zeros((1, len(M_B[0])))
+        for i in range (len(M_B[0])):
+            HV_b[0][i]=int(input('Enter the B[{}][{}]: '.format(len(M_B)+1, i+1)))
+        Brand_new_M_B = np.vstack([M_B, HV_b])
+        print("Finished new matrix of b:", "\n", Brand_new_M_B)
+
+        VM_z=np.hstack([M_z, np.zeros((len(M_z),1))])
+        Small_R=np.hstack([np.zeros(len(VM_z[0])-1),np.array(float(0.001))])
+        Assist_Z=np.vstack([VM_z, Small_R])
+        print("New matrix of Z:", "\n", Assist_Z)
+
+        V_E=np.hstack([V_e,np.zeros(1)])
+        print("New vector of E:", "\n", V_E)
+        Old_V=V_E[0]
+        Assist_E=V_E # Лучше создавать отдельный вектор, так как может быть множество ЭДС
+        Assist_E[0]=0
+        Assist_E[-1]=1
+        print("Looking for the resistance from the point of fault branch: ")
+        R_1, Some_I, Some_I1=Solve(M_A,Brand_new_M_B,Assist_Z, Assist_E)
+        R_0 = 3 * R_1 #Условно # Можно добавить расчет сопротивления через связанные ветви одного номинального напряжения
+        Delta_Resistance=self.Resistance(R_1,R_0)
+        Assist_Z[-1][-1]=abs(Delta_Resistance)
+        print("New matrix of Z which corresponds to fault type:", "\n", Assist_Z)
+
+        V_E[-1]=0
+        V_E[0]=Old_V
+        Entiring_R, current_1, I_1List=Solve(M_A, Brand_new_M_B, Assist_Z, V_E)
+        # Можно добавить расчеты растеканий токов всех последовательностей через напряжения последовательностей и создать массив 3 на количество ветвей
+        print("Current of fault: ",current_1)
+        print("Currents in the circuit: ", I_1List)
+        I_kA, I_kB, I_kC = self.Current(current_1, R_1, R_0)
+        RELAY=Relays('All relays near the node', self.node_1, self.node_2, self.node_1, float(input('Enter the current for activation: ')))
+        RELAY.Main_Activate(I_kA, I_kB, I_kC, self.node_1, M_A, Assist_Z, V_E)
+        """return (M_A, Brand_new_M_B, Assist_Z, V_E)"""
+
+class Fault_1(Fault):
+    def __init__(self, name, node_1, node_2):
+        super().__init__(name, node_1, node_2)
+    def Resistance(self, R1, Ro):
+        self.resistance_sum = R1 + Ro
+        return self.resistance_sum
+    def Current(self, I_1,X_2,X_0):# Можно везде расчитывать строже, для каждой ветви через последовательности
+        I_kB=0
+        I_kC=0
+        I_kA=3*I_1
+        return I_kA, I_kB, I_kC
+
+class Fault_1_1(Fault):
+    def __init__(self, name, node_1, node_2):
+        super().__init__(name, node_1, node_2)
+    def Resistance(self, R1,Ro):
+        self.resistance_sum = R1*Ro/(R1+Ro)
+        return self.resistance_sum
+    def Current(self, I_1,X_2,X_0):
+        I_2=-I_1*X_0/(X_2+X_0)
+        I_0=-I_1-I_2
+        I_kA=sqrt((I_1*1.5)^(2)+((sqrt(3)/2)*(I_0-I_2))^(2))
+        I_kC=I_kA
+        I_kB=0
+        return I_kA, I_kB, I_kC
+
+class Fault_2(Fault):
+    def __init__(self, name, node_1, node_2):
+        super().__init__(name, node_1, node_2)
+    def Resistance(self, R1,Ro):
+        self.resistance_sum = R1
+        return (float(self.resistance_sum))
+    def Current(self, I_1,X_2,X_0):
+        I_kC=sqrt(3)*I_1
+        I_kB=-I_kC
+        I_kA=0
+        return I_kA, I_kB, I_kC
+
+class Fault_3(Fault):# Можно добавить в F-Current ветвление, чтобы не пытаться считать последовательности другие
+    def __init__(self, name, node_1, node_2):
+        super().__init__(name, node_1, node_2)
+    def Resistance(self, R1,Ro):
+        self.resistance_sum = 0
+        return self.resistance_sum
+    def Current(self, I_1, X_2, X_0):
+        I_kA=I_kB=I_kC=I_1
+        return I_kA, I_kB, I_kC
+
+class Relays(Conductor):
+    def __init__(self, name, node_1, node_2, place_of_activation, trigger):
+        super().__init__(name, node_1,node_2)
+        self.place_of_activation = place_of_activation
+        self.trigger = trigger
+    def Main_Activate(self, I_kA, I_kB, I_kC, node, M_a, M_z, V_e):
+        # Можно добавить определение предыдущих защит шагом по матрице A
+        if abs(I_kA) >= self.trigger or abs(I_kB) >= self.trigger or abs(I_kC) >= self.trigger:
+            for j in range (len(M_a[0])):
+                i=node
+                if M_a[node-1][j]!=0:
+                    i=0
+                    for i in range(len(M_a)):
+                        M_a[i][j]=0
+            print("New Matrix of a",M_a)
+            Full_B = Enter_Matrix(B)
+            print("Matrix of b:")
+            M_Print(Full_B)
+            BB = np.array(Full_B)
+            Some_R, Some_I, I=Solve(M_a, BB, M_z, V_e)
+
+def Solve(M_a,M_b,M_z,V_e):
+    n_nodes, n_branches = M_a.shape
+    coeff_matrix = np.vstack([M_a, M_b @ M_z])
+    rhs = np.hstack([np.zeros(n_nodes), -M_b @ V_e])
+
+    I = np.linalg.solve(coeff_matrix, rhs)
+    U = M_z @ I + V_e
+
+    print("Matrix of currents:")
+    print(I)
+    print("Matrix of voltages:")
+    print(U)
+    i=0
+    j=0
+    while i!=1:
+        if V_e[j]!=0:
+            Main_Branch=j
+            i=i+1
+        j=j+1
+    R=V_e[Main_Branch]/I[Main_Branch]
+    return (float(R)), (float(I[-1])), I
+
+def main():
+    print("Empty matrix of a")
+    M_Print (A)
+    print("Empty matrix of b")
+    M_Print(B)
+    print('Elements: 1-Source, 2-Transformer, 3-Load, 4-Wire')
+    ABC = []
+    # len(A[0]), то есть число ветвей это не то же самое, что и число элементов
+    for i in range (len(A[0])): # Можно попробовать ужать до двух строк
+        ABC.append(0)
+    for i in range (len(A[0])):
+        a=int(input('Enter the element {}: '.format(i+1)))
+        if a==1:
+            ABC[i]=Source(input('Name: '), int(input('Node_1: ')), int(input('Node_2: ')), float(input('Resistance: ')), float(input('Voltage: ')))
+        elif a==2:
+            ABC[i]=Transformer (input('Name: '),int(input('Node_1: ')), int(input('Node_2: ')), float(input('HV: ')),float(input('LW: ')),float(input('Resistance: ')))
+        elif a==3:
+            ABC[i]=Load (input('Name: '),int(input('Node_1: ')), int(input('Node_2: ')), float(input('Resistance: ')))
+        elif a==4:
+            ABC[i]=Wire(input('Name: '),float (input('Resistance_0: ')), float (input('lenght: ')), int(input('Node_1: ')), int(input('Node_2: ')))
+        else:
+            break
+    print("Matrix of a:")
+    M_Print (A)
+    AA=np.array(A)
+    Full_B = Enter_Matrix(B)
+    print("Matrix of b:")
+    M_Print(Full_B)
+    BB=np.array(Full_B)
+    print("Vector of E:")
+    print (Vector)
+    EE=np.array(Vector)
+    print("Matrix of resistances:")
+    M_Print (Z)
+    ZZ=np.array(Z)
+    I: np.ndarray
+    U: np.ndarray
+    Solve (AA,BB,ZZ,EE)
+
+    print("1-K^(1), 2-K^(2), 3-K^(3), 4-K^(1,1)")
+    ToF=int(input("Select the type of fault:"))
+    print("Set the nodes of fault:")
+    N1=int(input("Node_1: "))
+    N2=int(input("Node_2: "))
+    if ToF==1: # Можно попробовать ужать до двух строк
+        F=Fault_1("Fault", N1,N2)
+        F.F_Current (AA, BB, ZZ, EE)
+    if ToF==2:
+        F=Fault_2("Fault", N1,N2)
+        F.F_Current (AA, BB, ZZ, EE)
+    if ToF==3:
+        F=Fault_3("Fault", N1,N2)
+        F.F_Current (AA, BB, ZZ, EE)
+    if ToF==4:
+        F=Fault_1_1("Fault", N1,N2)
+        F.F_Current (AA, BB, ZZ, EE)
+
+main()
